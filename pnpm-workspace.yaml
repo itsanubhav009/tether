@@ -1,2 +1,6 @@
+packages:
+  - dashboard
 allowBuilds:
   esbuild: true
+  sharp: false
+  unrs-resolver: false

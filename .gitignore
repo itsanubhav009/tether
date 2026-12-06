@@ -8,3 +8,4 @@ artifacts
 .next
 infra/.terraform
 infra/*.tfstate*
+.next
