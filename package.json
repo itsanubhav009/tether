@@ -1,0 +1,36 @@
+{
+  "name": "tether",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Crash-resumable durable execution runtime for LLM agents, with Postgres as the only coordination primitive.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "migrate": "tsx src/db/migrate.ts",
+    "worker": "tsx src/worker/main.ts",
+    "enqueue": "tsx scripts/enqueue.ts",
+    "chaos": "tsx scripts/chaos.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "ajv": "^8.20.0",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "eslint": "^10.16.0",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  },
+  "packageManager": "pnpm@12.26.0"
+}
