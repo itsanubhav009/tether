@@ -3,6 +3,7 @@ import { TERMINAL, type RunEvent, type RunState, type TerminalStatus } from "../
 import { commitEvents, type Lease } from "../lease.js";
 import type { Logger } from "../log.js";
 import type { ModelProvider } from "../model/provider.js";
+import { inSpan, runTraceContext } from "../telemetry.js";
 import { dispatchToolCall } from "../tools/dispatch.js";
 import type { ToolRegistry } from "../tools/registry.js";
 
@@ -44,7 +45,20 @@ function finished(status: TerminalStatus, output: string | null, error: string |
  * whether this worker started the run or picked it up halfway after a crash: the next
  * action is a function of the committed events only.
  */
-export async function driveRun(deps: AgentDeps, lease: Lease, initial: RunState): Promise<RunState> {
+export function driveRun(deps: AgentDeps, lease: Lease, initial: RunState): Promise<RunState> {
+  return inSpan(
+    "tether.run_attempt",
+    { "tether.run_id": lease.runId, "tether.attempt": lease.attempt, "tether.worker_id": lease.workerId },
+    async (span) => {
+      const final = await drive(deps, lease, initial);
+      span.setAttributes({ "tether.status": final.status, "tether.steps": final.stepCount, "tether.cost_micro_usd": final.costMicroUsd });
+      return final;
+    },
+    runTraceContext(lease.runId),
+  );
+}
+
+async function drive(deps: AgentDeps, lease: Lease, initial: RunState): Promise<RunState> {
   const log = deps.log.child({ run_id: lease.runId, attempt: lease.attempt });
   const commit = (s: RunState, events: RunEvent[]) => commitEvents(deps.pool, lease, s, events);
   let s = initial;
@@ -67,7 +81,14 @@ export async function driveRun(deps: AgentDeps, lease: Lease, initial: RunState)
 
     const next = s.pending[0];
     if (next) {
-      s = await dispatchToolCall(deps.pool, deps.registry, lease, s, next, deps.signal);
+      const effect = deps.registry.get(next.name)?.effect ?? "unknown";
+      s = await inSpan("tether.tool_call", { "tether.step": s.stepCount, "tether.tool": next.name, "tether.effect": effect }, async (span) => {
+        const after = await dispatchToolCall(deps.pool, deps.registry, lease, s, next, deps.signal);
+        const settled = after.history.at(-1);
+        const item = settled?.kind === "tool_results" ? settled.results.find((r) => r.callId === next.id) : undefined;
+        span.setAttribute("tether.is_error", item?.isError ?? false);
+        return after;
+      });
       log.info({ step: s.stepCount, tool: next.name }, "tool settled");
       continue;
     }
@@ -90,15 +111,28 @@ export async function driveRun(deps: AgentDeps, lease: Lease, initial: RunState)
     }
 
     // I2: the model is called only for a step whose response is not in the log.
-    const result = await deps.provider.complete({
-      system: deps.systemPrompt ?? DEFAULT_SYSTEM_PROMPT,
-      history: s.history,
-      tools: deps.registry.specs(),
-      maxTokens: deps.maxTokensPerCall ?? 16_000,
-      signal: deps.signal,
+    const step = s.stepCount + 1;
+    const before = s;
+    const result = await inSpan("tether.model_call", { "tether.step": step, "gen_ai.system": deps.provider.name }, async (span) => {
+      const r = await deps.provider.complete({
+        system: deps.systemPrompt ?? DEFAULT_SYSTEM_PROMPT,
+        history: before.history,
+        tools: deps.registry.specs(),
+        maxTokens: deps.maxTokensPerCall ?? 16_000,
+        signal: deps.signal,
+      });
+      span.setAttributes({
+        "gen_ai.response.model": r.model,
+        "gen_ai.usage.input_tokens": r.usage.inputTokens + r.usage.cacheReadTokens + r.usage.cacheWriteTokens,
+        "gen_ai.usage.output_tokens": r.usage.outputTokens,
+        "tether.cost_micro_usd": r.costMicroUsd,
+        "tether.stop": r.stop,
+        "tether.tool_calls": r.toolCalls.length,
+      });
+      return r;
     });
     // Token and cost accounting commit in the same transaction as the step itself.
-    s = await commit(s, [{ type: "model_called", payload: { step: s.stepCount + 1, ...result } }]);
+    s = await commit(s, [{ type: "model_called", payload: { step, ...result } }]);
     log.info(
       { step: s.stepCount, stop: result.stop, tool_calls: result.toolCalls.length, cost_micro_usd: result.costMicroUsd },
       "model step committed",
