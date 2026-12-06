@@ -1,0 +1,19 @@
+$ tsx scripts/chaos.ts
+chaos phase over after 68 kills; waiting for every run to finish
+workers / runs / steps per run           6 / 60 / 5  
+chaos duration (s)                             60  seed 42
+SIGKILLs                                       68  
+runs succeeded                                 60  of 60
+runs in another terminal state                  0  must be 0
+external effects applied                      240  expected 240
+webhook deliveries (incl. redeliveries)       240  
+redeliveries deduped by receiver                0  <= kills (68)
+tool re-executions after crash                  0  same key each time
+effects missing / unexpected                0 / 0  must be 0 / 0
+orphaned leases                                 0  must be 0
+invalid event logs                              0  must be 0
+model calls                                   314  minimum 300
+wasted model calls                             14  <= kills (68)
+wall clock until all terminal (s)            60.7  
+
+All invariants held.
