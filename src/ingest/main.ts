@@ -3,11 +3,10 @@ import { migrate } from "../db/migrate.js";
 import { rootLogger } from "../log.js";
 import { ingestBatch, SqsQueue } from "./queue.js";
 
-const url = process.env.DATABASE_URL;
 const queueUrl = process.env.SQS_QUEUE_URL;
-if (!url || !queueUrl) throw new Error("DATABASE_URL and SQS_QUEUE_URL are required");
+if (!queueUrl) throw new Error("SQS_QUEUE_URL is required");
 
-const pool = createPool(url, 2);
+const pool = createPool(process.env.DATABASE_URL || undefined, 2);
 await migrate(pool);
 const queue = new SqsQueue(queueUrl);
 const stop = new AbortController();

@@ -7,7 +7,8 @@ pg.types.setTypeParser(pg.types.builtins.INT8, (v) => Number(v));
 export type Pool = pg.Pool;
 export type PoolClient = pg.PoolClient;
 
-export function createPool(databaseUrl: string, max = 10): pg.Pool {
+/** With no URL, pg reads PGHOST, PGUSER, PGPASSWORD, PGSSLMODE and friends from the environment. */
+export function createPool(databaseUrl: string | undefined, max = 10): pg.Pool {
   return new pg.Pool({ connectionString: databaseUrl, max });
 }
 

@@ -29,9 +29,7 @@ export async function migrate(pool: Pool): Promise<string[]> {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is required");
-  const pool = createPool(url, 1);
+  const pool = createPool(process.env.DATABASE_URL || undefined, 1);
   migrate(pool)
     .then((applied) => console.log(JSON.stringify({ applied })))
     .finally(() => pool.end());

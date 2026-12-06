@@ -1,6 +1,7 @@
 /** All runtime configuration comes from the environment, read once, in one place. */
 export interface Config {
-  databaseUrl: string;
+  /** Undefined means "use the PG* environment variables" (PGHOST, PGUSER, PGPASSWORD...), as on ECS. */
+  databaseUrl: string | undefined;
   provider: "fake" | "anthropic" | "gemini";
   leaseMs: number;
   heartbeatMs: number;
@@ -21,8 +22,8 @@ function int(name: string, fallback: number): number {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const databaseUrl = env.DATABASE_URL;
-  if (!databaseUrl) throw new Error("DATABASE_URL is required");
+  const databaseUrl = env.DATABASE_URL || undefined;
+  if (!databaseUrl && !env.PGHOST) throw new Error("set DATABASE_URL, or PGHOST and the other PG* variables");
   const provider = (env.PROVIDER ?? "fake") as Config["provider"];
   if (!["fake", "anthropic", "gemini"].includes(provider)) throw new Error(`unknown PROVIDER "${provider}"`);
   const leaseMs = int("LEASE_MS", 30_000);
