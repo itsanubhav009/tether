@@ -1,0 +1,7 @@
+machine: Apple M4 x10, Node v24.1.0, Postgres 14.18 (Homebrew)
+
+claim+finish,  1 workers: 1000 runs in 0.88s = 1137 runs/s
+claim+finish,  8 workers: 1000 runs in 0.19s = 5165 runs/s
+claim+finish, 32 workers: 1000 runs in 0.18s = 5578 runs/s
+
+agent loop: 200 steps in 0.12s = 0.59 ms runtime overhead per step (model + tool time excluded)
