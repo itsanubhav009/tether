@@ -19,12 +19,17 @@ jobs:
           --health-cmd "pg_isready -U tether -d tether_test"
           --health-interval 2s
           --health-retries 30
+      elasticmq:
+        # SQS-compatible queue, so the SQS ingester is tested against a real protocol implementation.
+        image: softwaremill/elasticmq-native
+        ports: ["9324:9324"]
     env:
       DATABASE_URL: postgres://tether:tether@localhost:5432/tether_test
+      SQS_ENDPOINT: http://localhost:9324
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: pnpm

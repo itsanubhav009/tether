@@ -1,5 +1,4 @@
 import type { Pool, PoolClient } from "./db/pool.js";
-import { inTx } from "./db/pool.js";
 import { reduce, TERMINAL, type RunEvent, type RunState } from "./events.js";
 
 type Queryable = Pool | PoolClient;
@@ -8,21 +7,24 @@ export interface NewRun {
   goal: string;
   maxSteps?: number;
   budgetMicroUsd: number;
+  /** Idempotency key from an at-least-once upstream: the same value always yields the same run. */
+  externalId?: string;
 }
 
-export async function createRun(pool: Pool, run: NewRun): Promise<string> {
-  const maxSteps = run.maxSteps ?? 20;
-  return inTx(pool, async (c) => {
-    const { rows } = await c.query<{ id: string }>(
-      "INSERT INTO runs (goal, max_steps, budget_micro_usd) VALUES ($1, $2, $3) RETURNING id",
-      [run.goal, maxSteps, run.budgetMicroUsd],
-    );
-    const id = rows[0]!.id;
-    await appendEvents(c, id, [
-      { type: "run_created", payload: { goal: run.goal, maxSteps, budgetMicroUsd: run.budgetMicroUsd } },
-    ]);
-    return id;
-  });
+export async function createRun(q: Queryable, run: NewRun): Promise<string> {
+  const { rows } = await q.query<{ id: string }>("SELECT tether_enqueue($1, $2, $3, $4) AS id", [
+    run.goal,
+    run.maxSteps ?? 20,
+    run.budgetMicroUsd,
+    run.externalId ?? null,
+  ]);
+  return rows[0]!.id;
+}
+
+/** Returns false if the run was already finished. */
+export async function cancelRun(q: Queryable, runId: string, reason = "cancelled by user"): Promise<boolean> {
+  const { rows } = await q.query<{ ok: boolean }>("SELECT tether_cancel($1, $2) AS ok", [runId, reason]);
+  return rows[0]!.ok;
 }
 
 /** Appends events in order and returns the seq the database assigned to each. */
